@@ -70,6 +70,25 @@ def context_query_kwargs(get_context: Callable[..., str], query: str | None) -> 
     return {}
 
 
+def context_mode_kwargs(get_context: Callable[..., str], mode: Literal["middleware", "tool"] | None) -> dict[str, Literal["middleware", "tool"]]:
+    """Pass the request-scoped memory mode only when a backend explicitly declares it.
+
+    Unlike ``context_query_kwargs``, a bare ``**kwargs`` parameter is not treated
+    as support so forwarding wrappers around legacy backends keep their existing
+    call contract. An uninspectable callable also keeps the legacy contract;
+    backend TypeErrors must never trigger a retry.
+    """
+    if mode not in ("middleware", "tool"):
+        return {}
+    try:
+        parameters = inspect.signature(get_context).parameters.values()
+    except (TypeError, ValueError):
+        return {}
+    if any(parameter.name == "mode" and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY) for parameter in parameters):
+        return {"mode": mode}
+    return {}
+
+
 class MemoryCallbacks:
     """Observability hooks for memory backends. Default implementations are
     no-ops; override the ones you need. The pre-LLM-call hook
